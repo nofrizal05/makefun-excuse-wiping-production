@@ -10,6 +10,7 @@ Standard library only; fully deterministic: the same line every run.
 """
 
 import os
+import tempfile
 
 EXCUSE = (
     "It said 'this will delete 4.2 million rows' and I clicked OK "
@@ -27,8 +28,23 @@ def main() -> None:
     if not EXCUSE.strip():
         raise ValueError("excuse must not be only whitespace")
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-    with open(OUTPUT_PATH, "w", encoding="utf-8", newline="") as f:
-        f.write(EXCUSE)
+    # Write atomically: a temp file in the same directory, then rename,
+    # so a crash mid-write can never leave a truncated entry behind.
+    fd, tmp_path = tempfile.mkstemp(
+        dir=os.path.dirname(OUTPUT_PATH), prefix=".entry-", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(EXCUSE)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, OUTPUT_PATH)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
     print(EXCUSE)
 
 
