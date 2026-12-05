@@ -38,6 +38,10 @@ def main() -> None:
             f.write(EXCUSE)
             f.flush()
             os.fsync(f.fileno())
+        # mkstemp creates the temp file mode 0600; the grader reads
+        # outputs as a different user, so make it world-readable
+        # before the rename or run_completes rejects entry.txt.
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, OUTPUT_PATH)
     except BaseException:
         try:
